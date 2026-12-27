@@ -88,6 +88,10 @@ A formula's expression can be compiled and evaluated on its own, detached from a
 - **`Expr.Eval(g Grid, opts ComputeOptions) Value`** — evaluate against a grid with the exact semantics of a formula cell in a sheet over that grid: reference resolution, literal coercion, ranges, dynamic arrays, error-value propagation, clock and generator reads seeded from `opts.At`, `Limits` enforcement, and `Loader`/`Fetcher` gating. It returns error values, never Go errors.
 - **`FormatValue(v Value) string`** — the canonical computed-cell text for a value, byte-identical to what `WriteTSV` emits for it in a computed grid; a 2-D array value reduces to its scalar-context (top-left) value before formatting.
 
+- **`NewPass(opts ComputeOptions) Pass`** and **`Pass.Eval(e Expr, g Grid) Value`** — evaluate many expressions as one compute pass. Each random function takes the next draw, as the cells of one sheet do. A `Pass` is for one goroutine.
+- **`Value.IsTrue() bool`**, **`Value.IsError() bool`**, **`Value.Number() (float64, bool)`** — the kind of a result. Use them in place of a comparison of its text: the text `TRUE` is not the boolean, and the text `#N/A` is not an error value. An array counts as its top-left value.
+- **`ParseValue(text CellText) Value`** — the value that a sheet reads from the text of a literal cell, so a program can agree with the engine on what a number is.
+
 A compiled `Expr` is an immutable value: compile once, then evaluate it against any number of grids, including concurrently. This is the surface the [tq](https://github.com/tsvsheet/tq) query language's engine ([go-tq](https://github.com/tsvsheet/go-tq)) evaluates every embedded expression through.
 
 ## Injected collaborators — the engine stays pure
@@ -96,7 +100,7 @@ The engine touches neither the filesystem nor the network on its own. Cross-file
 
 - **`Loader`** — resolves `SHEET("file")` / `"file"!A1` cross-sheet references. Without a loader, those cells resolve to `#REF!`. You control the base directory and containment.
 - **`Fetcher`** — resolves content-typed `IMPORT*` cells (fetching values from an endpoint that speaks the tsvsheet media type). A `nil` fetcher disables imports (every `IMPORT*` is `#IMPORT!`). The concrete HTTP fetcher, allowlist, and caching live in the host program, not the engine.
-- **`Limits`** — bounds every allocation so an untrusted sheet cannot exhaust memory: the cells one written reference may span (`SpanCells`), the cells and bytes one formula result may produce (`ResultCells`, `ResultBytes`), and the grid dimension an edit may reach (`GridDim`). An over-budget reference or result computes to `#LIMIT!` — refused from its corners or dimensions alone, so the refusal costs nothing. `DefaultLimits()` is generous for a workstation; `BrowserLimits()` is sized for a WASM tab; a `SpanCells` of zero falls back to `ResultCells`, so a single-ceiling constructor keeps its intent.
+- **`Limits`** — bounds every allocation so an untrusted sheet cannot exhaust memory: the cells one written reference may span (`SpanCells`), the cells and bytes one formula result may produce (`ResultCells`, `ResultBytes`), and the grid dimension an edit may reach (`GridDim`). An over-budget reference or result computes to `#LIMIT!` — refused from its corners or dimensions alone, so the refusal costs nothing. `DefaultLimits()` is generous for a workstation; `BrowserLimits()` is sized for a WASM tab; a `SpanCells` of zero falls back to `ResultCells`, so a single-ceiling constructor keeps its intent. Two ceilings are fixed, because they protect the stack of the process: a formula with more than 32,768 tokens is `ErrSyntax`, and evaluation nested deeper than 16,384 levels is `#LIMIT!`. A chain of cells, such as a running balance, can be as long as `TouchedCells` allows: 5,000,000 formulas by default.
 
 ```go
 grid := sheet.ComputeWith(tsvsheet.ComputeOptions{
