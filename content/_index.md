@@ -54,9 +54,10 @@ Formulas can compose like a pipeline: `expr | fn(arg, …)` is sugar for the cal
 - **`Sheet.Compute() Grid`** / **`ComputeAt(t time.Time) Grid`** / **`ComputeAtTick(t time.Time, tick Tick) Grid`** — evaluate every formula and return the `Grid` (`[][]string`). `ComputeAt` injects the clock (and seeds the per-pass PRNG from it), so the clock reads (`TODAY`, `NOW`, `ISNOW`) and generators (`RAND`, `RANDBETWEEN`, `RANDARRAY`) are deterministic and testable; `ComputeAtTick` also injects the recompute-pass ordinal read by `TICK`/`FRAME`.
 - **`Sheet.IsVolatile() bool`** / **`VolatileSchedules() []string`** — whether any cell is wrapped in `volatile(…)`, and each such cell's refresh-cadence spec (an isnow pattern, a duration, or empty for the default) — a frontend unions these into its auto-refresh loop. Nothing is volatile without `volatile()`.
 - **`Sheet.ComputeWith(ComputeOptions) Grid`** — compute with injected collaborators (below).
-- **`Check(s Sheet) []Diagnostic`** — static diagnostics (unknown functions, provable arity errors, non-A1 references) without computing.
+- **`Check(s Sheet) []Diagnostic`** — static diagnostics without computing: unknown functions, formulas that Excel computes in another way, and wrong or unused names.
 - **`Sheet.Explain(...) Trace`** — trace how a cell's value was produced: its formula, the inputs it read, and the result.
 - **`ReadTSV(io.Reader) (Grid, error)`** / **`WriteTSV(io.Writer, Grid) error`** — the tab-separated wire format.
+- **`render.All(grid, view)`** / **`render.Visible(grid, view)`** — the computed grid as a table that `Write(w, format)` writes as `render.TSV`, `render.CSV`, `render.HTML` or `render.Markdown`. `Visible` leaves out the rows and columns that the sheet hides. HTML and Markdown show each value as text, and a value that holds a TAB or a line break is an error in TSV. Import it from `github.com/tsvsheet/go-tsvsheet/render`.
 - **Structural edits** — `Set`, `InsertRow`/`DeleteRow`/`InsertCol`/`DeleteCol` return a new `Sheet` with every A1 reference rewritten to follow the move. `Precedents`/`Dependents` expose the dependency graph.
 
 `Sheet` is immutable and every method is a value receiver: computing, editing, or inspecting a sheet never mutates it, so sheets are safe to copy, alias, and share across goroutines.
